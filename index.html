@@ -564,6 +564,32 @@ function finishWorkout(){
  c.prs=prs;S.workouts.push(c);S.current=null;S.dayOverride=null;const altK=new Set((TEMPLATES[c.day]||[]).filter(s=>s.alt).map(s=>s.k));if(c.tpl&&isOwnTpl(c.tpl))PRE[c.tpl].s.filter(s=>s.alt).forEach(s=>altK.add(s.k));if(altK.size){altK.forEach(k=>delete S.prefs[c.day+'.'+k]);c.ex.forEach(e=>{if(e.slot&&altK.has(e.slot.split('.').pop()))delete S.prefs[e.slot]})}save();return{w:c,prs};
 }
 function volume(w){let v=0,n=0;for(const e of w.ex)for(const s of doneSets(e)){const x=getEx(e.id);if(!x.assist&&!x.band&&!x.time)v+=s.w*s.r;n++}return{v,n}}
+/* ====================== AUTO-END ====================== */
+// A workout left open ends on its own once AUTO_END_MS has passed since its stored start time,
+// so it also works if the app was closed or the phone was asleep. Uses the normal finish path.
+const AUTO_END_MS = 2*60*60*1000;
+const AUTO_END_MSG = 'Workout auto-ended after 2 hours';
+let autoEndNote=null;
+function autoEndCheck(doRender){
+ try{
+  if(KEY==='liftcoach.none'||VIEW==='onboard'||VIEW==='profiles')return false;
+  const c=S&&S.current;if(!c)return false;
+  const st=+c.start;if(!(st>0))return false;
+  if(Date.now()-st<AUTO_END_MS)return false;
+  try{stopRest()}catch(e){}
+  const g0=gameOn()?gameLedger():null;
+  const r=finishWorkout(); // same path as tapping Finish: keeps done sets, updates history/progression
+  if(r&&r.w){
+   r.w.end=st+AUTO_END_MS;
+   if(g0){const g1=gameLedger();S.game=S.game||{};S.game.seenLv=g1.lv.l}
+   save();
+  }
+  autoEndNote={t:Date.now(),saved:!!(r&&r.w)};
+  if(doRender){try{closeSheet()}catch(e){}render()}
+  toast(AUTO_END_MSG,6000);
+  return true;
+ }catch(e){showErr(e);return false}
+}
 const SWAP_PAIR={hip_abductor:['hip_adductor'],hip_adductor:['hip_abductor']};
 function alternatives(id){const ex=getEx(id);const all=Object.values(LIB).concat(Object.values(S.custom));const paired=(SWAP_PAIR[id]||[]).filter(p=>p!==id&&listable(p));const same=all.filter(e=>e.id!==id&&listable(e.id)&&e.m===ex.m&&!paired.includes(e.id)).map(e=>e.id);return paired.concat(same)}
 /* ====================== TIMER ====================== */
@@ -581,8 +607,9 @@ function alertDone(){try{if(S.settings.vibrate&&typeof navigator.vibrate==='func
 let VIEW=BOOT_VIEW,openHist=null,progEx=null;
 const ICONS={plans:'<path d="M9 3h6v2h3a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3zm0 4H7v13h10V7h-2v1H9zm1 4h6v2h-6zm0 4h6v2h-6zM8 11h1v2H8zm0 4h1v2H8z" fill="currentColor"/>',today:'<path d="M3 10h2v4H3zM19 10h2v4h-2zM6 7h2v10H6zM16 7h2v10h-2zM8 11h8v2H8z" fill="currentColor"/>',history:'<path d="M12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-6-6V4zm-1 4v5l4 2 .9-1.7-2.9-1.5V8z" fill="currentColor"/>',progress:'<path d="M4 19h16v2H4zM5 15l4-5 4 3 5-7 1.6 1.2-6.2 8.6-4-3-3 3.8z" fill="currentColor"/>',settings:'<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7 7 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7 7 0 0 0 1.7-1l2.4 1 2-3.4z" fill="currentColor"/>'};
 function renderNav(){const pre=VIEW==='profiles'||VIEW==='onboard';document.body.classList.toggle('nonav',pre);if(pre){$('#nav').innerHTML='';return}$('#nav').innerHTML=['today','plans','history','progress','settings'].map(v=>`<button data-act="nav" data-v="${v}" class="${VIEW===v?'on':''}" aria-label="${v}"><svg viewBox="0 0 24 24">${ICONS[v]}</svg>${v==='today'?(S.current?'Workout':'Today'):v[0].toUpperCase()+v.slice(1)}</button>`).join('')}
+function autoEndNoteHtml(){if(!autoEndNote||S.current)return '';if(Date.now()-autoEndNote.t>10*60000){autoEndNote=null;return ''}return `<div class="card sm" id="autoEndNote">⏱️ <b>${AUTO_END_MSG}</b>${autoEndNote.saved?' — your logged sets were saved to History.':' — no sets were marked done, so nothing was saved.'}</div>`}
 function render(){const y=window.scrollY||0;try{renderNav()}catch(e){showErr(e)}const a=$('#app');
- try{a.innerHTML=(STORE.persistent||S.memDismissed?'':memBanner())+(VIEW==='profiles'?vProfiles():VIEW==='onboard'&&OB?vOnboard():VIEW==='today'?(S.current?vWorkout():vToday()):VIEW==='plans'?vPlans():VIEW==='history'?vHistory():VIEW==='game'?vGame():VIEW==='progress'?vProgress():vSettings())}catch(e){showErr(e);a.innerHTML='<div class="card">Something went wrong drawing this screen: '+esc(e.message)+'</div>'}
+ try{a.innerHTML=(STORE.persistent||S.memDismissed?'':memBanner())+(VIEW==='profiles'?vProfiles():VIEW==='onboard'&&OB?vOnboard():VIEW==='today'?(S.current?vWorkout():autoEndNoteHtml()+vToday()):VIEW==='plans'?vPlans():VIEW==='history'?vHistory():VIEW==='game'?vGame():VIEW==='progress'?vProgress():vSettings())}catch(e){showErr(e);a.innerHTML='<div class="card">Something went wrong drawing this screen: '+esc(e.message)+'</div>'}
  try{window.scrollTo(0,y)}catch(e){}}
 function memBanner(){return `<div class="card" id="memBanner" style="border-color:var(--warn);background:#2a2108"><div class="row"><b class="sp">⚠️ Saving is off in this view</b><button class="btn-s" data-act="memDismiss" aria-label="Dismiss">✕</button></div><div class="sm">Progress won't be kept. Use the backup button (Settings → Export) or open from the web link.</div></div>`}
 function recColor(r){return r>=80?'var(--acc)':r>=50?'var(--warn)':'var(--bad)'}
@@ -887,7 +914,7 @@ function vProfiles(){
  h+=`<div class="xs mut" style="text-align:center;margin:18px 8px">🔒 Profiles live <b>only on this phone</b> — nothing is uploaded or shared, and there's no account or password. Each person gets their own workouts, settings and plan. A PIN is optional and only stops friends opening your profile by accident.</div>`;
  return h}
 function openProfile(id){const p=profById(id);if(!p)return;try{stopRest()}catch(e){}closeSheet();KEY=profKey(p);S=load();save.warned=false;PROF.last=id;saveProfiles();
- VIEW='today';progEx=null;openHist=null;openTpl=null;progTab='lifts';OB=null;try{window.scrollTo(0,0)}catch(e){}render();toast(S.current?'Resumed '+p.name+"'s workout in progress":'Hi '+p.name+' 👋')}
+ VIEW='today';progEx=null;openHist=null;openTpl=null;progTab='lifts';OB=null;try{window.scrollTo(0,0)}catch(e){}const aeP=autoEndCheck(false);render();if(aeP)toast(AUTO_END_MSG,6000);else toast(S.current?'Resumed '+p.name+"'s workout in progress":'Hi '+p.name+' 👋')}
 function pinSheet(id){const p=profById(id);sheet(`<div style="text-align:center">${avatar(p,56)}<h3 style="margin-top:8px">Enter ${esc(p.name)}'s PIN</h3></div><input type="password" id="pinIn" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" style="font-size:28px;text-align:center;letter-spacing:12px;margin-top:12px"><button class="btn-p btn-big" data-act="pinGo" data-v="${id}" style="margin-top:10px">Open</button><button class="btn-s" data-act="pinForgot" data-v="${id}" style="margin-top:10px;width:100%">Forgot PIN?</button><button class="btn-big" data-act="closeSheet" style="margin-top:8px">Cancel</button>`);setTimeout(()=>{const e=$('#pinIn');e&&e.focus()},50)}
 function delProfile(){const p=profById(PROF.last);if(!p)return;
  if(!confirm('Delete the profile "'+p.name+'" and all of its workouts from this phone?'))return;if(!confirm('Really delete '+p.name+'? This cannot be undone (export a backup first if unsure).'))return;
@@ -1753,7 +1780,8 @@ function onChange(ev){const el=ev.target;const d=el.dataset;
  else if(el.id==='importFile'&&el.files[0]){const fr=new FileReader();fr.onload=()=>{try{if(confirm('Replace current data with this backup?')){importData(fr.result);render();toast('Imported '+S.workouts.length+' workouts')}}catch(e){toast('Import failed: '+e.message)}el.value=''};fr.readAsText(el.files[0])}}
 document.addEventListener('focusin',e=>{if(e.target.dataset&&e.target.dataset.act==='inp')setTimeout(()=>e.target.select(),0)});
 setInterval(()=>{const el=$('#elapsed');if(el&&S.current)el.textContent=Math.floor((Date.now()-S.current.start)/60000)},15000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&T.end)tick()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&T.end)tick();if(!document.hidden)autoEndCheck(true)});
+setInterval(()=>autoEndCheck(true),60000);
 /* ====================== PWA ====================== */
 (function(){try{
  const base=location.href.split('#')[0];
@@ -1764,8 +1792,9 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&T.end)tic
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});}
  else link.href='data:application/manifest+json,'+encodeURIComponent(JSON.stringify(m));
 }catch(e){}})();
+const aeBoot=autoEndCheck(false);
 render();
-if(S.current&&VIEW==='today')toast('Resumed your workout in progress');
+if(aeBoot)toast(AUTO_END_MSG,6000);else if(S.current&&VIEW==='today')toast('Resumed your workout in progress');
 </script>
 </body>
 </html>
