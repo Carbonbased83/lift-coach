@@ -408,6 +408,7 @@ function daysAgo(t){const d=Math.floor((Date.now()-t)/864e5);return d<=0?'today'
 function toast(m,ms){try{const t=$('#toast');if(!t)return;t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',ms||2600)}catch(e){}}
 /* ====================== LOGIC ====================== */
 function doneSets(exLog){return (exLog.sets||[]).filter(s=>s.done&&s.r>0)}
+function lastBeatTxt(id){try{const ss=sessionsFor(id);if(!ss.length)return '';const l=ss[ss.length-1];return ' · beat last time ('+l.sets.map(x=>x.r).join(', ')+')'}catch(e){return ''}}
 function sessionsFor(id){const out=[];for(const w of S.workouts){for(const e of w.ex){if(e.id===id){const ss=doneSets(e);if(ss.length)out.push({t:w.end||w.start,sets:ss,wid:w.id})}}}return out.sort((a,b)=>a.t-b.t)}
 // Double progression replayed over full history
 function recommend(id){
@@ -418,13 +419,13 @@ function recommend(id){
   const ws=s.sets.map(x=>x.w);const w=ex.assist?Math.min(...ws):Math.max(...ws);
   const work=s.sets.filter(x=>x.w===w);
   const allTop=work.length>=2&&work.every(x=>x.r>=ex.hi)||(work.length===1&&s.sets.length===1&&work[0].r>=ex.hi);
-  const miss=work.some(x=>x.r<ex.lo);
+  const miss=work.some(x=>x.r<missFloor(ex));
   if(allTop&&ex.bw&&w===0){next=0;misses=0;reason=(ex.time?'Held '+ex.hi+' s on every set → add 10–15 s or try a harder variation':ex.home?'Hit '+ex.hi+' reps on every set → try a harder variation or slow the lowering to 3 s':'Hit '+ex.hi+' reps on every set → slow it down (3s lowering + pause) or add light weight');}
   else if(allTop&&++streak<need){next=w;misses=0;reason='Top of range '+streak+'/'+need+' sessions — one more at this weight before going up (gentle ramp)';}
   else if(allTop){streak=0;next=ex.assist?roundTo(Math.max(0,w-inc),inc):roundTo(w+inc,inc);misses=0;reason='Hit '+ex.hi+' reps on every set → '+(ex.assist?'less assist':'+'+inc+' '+unit());}
-  else if(miss){streak=0;misses++;if(misses>=2&&!(ex.bw&&w===0)){next=ex.assist?roundTo(w*1.1,inc):roundTo(w*0.9,inc);if(!ex.assist&&next>=w)next=roundTo(w-inc,inc);misses=0;reason='Below '+ex.lo+' reps two sessions in a row → deload ~10%';}
-   else{next=w;reason='Missed '+ex.lo+' reps last time — same weight, own it this time';}}
-  else{next=w;misses=0;streak=0;reason='Same weight — add reps until all sets hit '+ex.hi;}
+  else if(miss){streak=0;misses++;if(misses>=2&&!(ex.bw&&w===0)){next=ex.assist?roundTo(w*1.1,inc):roundTo(w*0.9,inc);if(!ex.assist&&next>=w)next=roundTo(w-inc,inc);misses=0;reason='Under '+missFloor(ex)+' reps two sessions in a row → deload ~10%';}
+   else{next=w;reason='Under '+missFloor(ex)+' reps last time — same weight, try to beat it this time';}}
+  else{next=w;misses=0;streak=0;reason='Same weight — aim for '+ex.lo+'–'+ex.hi+' reps and beat last time; all sets at '+ex.hi+' → weight goes up';}
  }
  if(ex.band&&next!=null)next=Math.max(1,Math.min(5,next));let capped=false;const cap=capW(ex);if(cap&&next>cap){next=cap;capped=true;reason='At your heaviest '+(ex.db?'dumbbells':'kettlebell')+' ('+fmtW(cap)+' '+unit()+') — add reps, slow the lowering to 3 s, or pause at the hardest point';}
  const last=ss[ss.length-1];
@@ -547,7 +548,7 @@ function fitTime(plan){const exH=S.program==='express'&&atHome();if(!+S.settings
  return plan}
 function tplMinutes(id){if(PRE[id]&&PRE[id].cf)return cfMinutes(id);if(isOwnTpl(id)&&ownT())return planMinutes(buildTplPlan(id));return Math.max(5,planMinutes(tplNominal(id))-(PRE[id].addon?warmMin():0))}
 function planMinutes(plan){if(!S.noSeed&&ownT()&&!plan.some(p=>p.circ))return ownMinutes(plan);return warmMin()+Math.round(plan.reduce((a,p)=>a+1.5+p.sets*(getEx(p.id).m==='abs'?1.5:((p.circ?20:restFor(p.id))/60+0.75)),0))}
-function prefillReps(id,rc,i){if(!rc.last){if(rc.seeded&&SEED[id].reps)return SEED[id].reps[Math.min(i,SEED[id].reps.length-1)];return getEx(id).lo}const ex=getEx(id);const s=rc.last.sets[i]||rc.last.sets[rc.last.sets.length-1];if(rc.w!==s.w)return ex.lo;return Math.min(ex.hi,s.r)}
+function prefillReps(id,rc,i){if(!rc.last){if(rc.seeded&&SEED[id].reps)return SEED[id].reps[Math.min(i,SEED[id].reps.length-1)];return getEx(id).lo}const ex=getEx(id);const s=rc.last.sets[i]||rc.last.sets[rc.last.sets.length-1];if(rc.w!==s.w){const easier=ex.assist?rc.w>s.w:rc.w<s.w;return easier?Math.min(ex.hi,s.r):ex.lo}return Math.min(ex.hi,s.r)} // after a weight drop, prefill last reps instead of the bottom of the range (12 on small moves)
 function makeExLog(p){let rc=recommend(p.id);if(p.adj)rc=Object.assign({},rc,{w:p.w,reason:p.reason});return{id:p.id,slot:p.slot||null,lo:p.lo,hi:p.hi,note:p.note||'',reason:rc.reason,isNew:rc.isNew,sets:Array.from({length:p.sets},(_,i)=>({w:rc.w,r:prefillReps(p.id,rc,i),done:false}))}}
 function startWorkout(day,tpl){if(tpl&&!PRE[tpl])tpl=null;const plan=tpl?buildTplPlan(tpl):buildPlan(day);S.current={id:uid(),day:tpl?PRE[tpl].day:day,start:Date.now(),ex:plan.map(makeExLog)};if(tpl){S.current.tpl=tpl;S.current.tplName=PRE[tpl].n;if(PRE[tpl].cf)cfStartSetup(S.current,tpl)}save();}
 function bests(id,beforeT){let bw=0,be=0;for(const s of sessionsFor(id)){if(beforeT!=null&&s.t>=beforeT)continue;for(const x of s.sets){be=Math.max(be,e1rm(x.w,x.r));bw=Math.max(bw,x.w)}}return{bw,be}}
@@ -655,7 +656,7 @@ function vWorkout(){
  h+=`<div class="bar" style="margin:8px 0 4px"><i style="width:${tot?dn/tot*100:0}%;background:var(--acc)"></i></div>`;if(c.cf)h+=cardioCard(c)+(c.ex.length?`<h2>💪 Strength block · ${c.ex.length} moves · 2 sets · 12–15 reps</h2>`:'');
  if(c.tpl&&circOn(c.tpl)){const [on,off]=intSec();h+=`<div class="card" style="border-color:var(--blue)">🔁 <b>Circuit</b> <span class="sm mut">Do one set of each exercise back-to-back (~20 s between moves), rest 60–90 s after each round, repeat until all sets are done.${PRE[c.tpl].grp==='paths'&&pathOf()==='athletic'?' Timed moves: '+on+' s work / '+off+' s rest — use the interval timer below.':''}</span></div>`}
  h+=c.ex.map((e,ei)=>{const ex=getEx(e.id);const inc=incOf(ex);return `<div class="card" id="ex${ei}"><div class="ex-h"><div class="sp"><h3>${esc(ex.name)} ${e.isNew?'<span class="badge">NEW</span>':''}</h3>
-  <div class="sm mut">${MUSCLES[ex.m]?MUSCLES[ex.m].n:''} · target ${repsTxt(ex,e.lo,e.hi)}${ex.time?'':' reps'}${RT(ex)?'':ex.band?' · band level':' · step '+inc+' '+unit()}${ex.assist?' · assist (lower = harder)':''}</div>
+  <div class="sm mut">${MUSCLES[ex.m]?MUSCLES[ex.m].n:''} · target ${repsTxt(ex,e.lo,e.hi)}${ex.time?'':' reps'}${lastBeatTxt(e.id)}${RT(ex)?'':ex.band?' · band level':' · step '+inc+' '+unit()}${ex.assist?' · assist (lower = harder)':''}</div>
   <div class="xs mut">${esc(e.reason||'')} · rest ${c.tpl&&circOn(c.tpl)?20:restFor(e.id)}s${c.tpl&&circOn(c.tpl)?' (circuit)':''}</div>${formHtml(ex)}${cueHtml(ex)}${howtoHtml(ex)}${e.note?`<div class="xs" style="color:var(--warn)">${esc(e.note)}</div>`:''}</div>
   <button class="btn-s" data-act="swap" data-ei="${ei}" aria-label="Swap">⇄</button><button class="btn-s" data-act="exMenu" data-ei="${ei}" aria-label="More">⋯</button></div>
   <div class="setrow xs mut" style="margin-bottom:-4px"><span></span><span class="setlbl">${RT(ex)?'':ex.band?'band':unit()}</span><span class="setlbl">${ex.time?'seconds':'reps'}</span><span></span></div>
@@ -816,9 +817,9 @@ function coachTips(){
   if(ss.length>=3&&!up&&!down){const l3=ss.slice(-3).map(s=>workSets(s,ex)),reps=l3.map(x=>x.sets.reduce((a,y)=>a+y.r,0));
    if(l3.every(x=>x.w===l3[0].w)&&reps[2]<=reps[0]){const dl=ex.band?Math.max(1,lw.w-1):ex.assist?roundTo(lw.w*1.1,inc):roundTo(lw.w*.9,inc),alt=alternatives(id).filter(allowed)[0];
     add(80,'warn','⏸️',ex.name+' has stalled',`Same ${fL(lw.w)} for 3 sessions with no extra reps (total reps ${reps.join(' → ')}). Pick one: drop ~10% to ${fL(dl)} and build back up, aim for ${ex.lo+3}–${ex.hi+3} reps for 2–3 weeks${alt?', or swap to '+getEx(alt).name+' with the ⇄ button':''}. Also check sleep and protein.`,id);continue}}
-  const miss=lw.sets.filter(x=>x.r<ex.lo);
-  if(miss.length){if(down)add(75,'warn','📉',ex.name+': weight lowered',`Under ${ex.lo} reps two sessions in a row at ${fL(lw.w)}, so next time is ${fL(rc.w)}. Build back up with clean reps — that's how you get past it.`,id);
-   else{const lower=ex.assist?roundTo(lw.w+inc,inc):roundTo(Math.max(0,lw.w-inc),inc);add(70,'warn','🎯',ex.name+': missed the bottom of the range',`${miss.length} of ${lw.sets.length} sets were under ${ex.lo} reps at ${fL(lw.w)} (${lw.sets.map(x=>x.r).join(', ')}). If it felt like a grind, use ${fL(lower)} next time; otherwise stay and own it. Miss again and the app takes ~10% off.`,id)}
+  const miss=lw.sets.filter(x=>x.r<missFloor(ex));
+  if(miss.length){if(down)add(75,'warn','📉',ex.name+': weight lowered',`Under ${missFloor(ex)} reps two sessions in a row at ${fL(lw.w)}, so next time is ${fL(rc.w)}. Build back up with clean reps — that's how you get past it.`,id);
+   else{const lower=ex.assist?roundTo(lw.w+inc,inc):roundTo(Math.max(0,lw.w-inc),inc);add(70,'warn','🎯',ex.name+': missed the bottom of the range',`${miss.length} of ${lw.sets.length} sets were under ${missFloor(ex)} reps at ${fL(lw.w)} (${lw.sets.map(x=>x.r).join(', ')}). If it felt like a grind, use ${fL(lower)} next time; otherwise stay and own it. Miss again and the app takes ~10% off.`,id)}
    continue}
   if(up)ready.push({id,from:lw.w,to:rc.w})}
  if(ready.length)add(62,'good','⬆️',ready.length===1?getEx(ready[0].id).name+' is ready to go up':ready.length+' lifts ready to go up',ready.slice(0,5).map(r=>getEx(r.id).name+' '+loadTxt(getEx(r.id),r.from)+' → '+loadTxt(getEx(r.id),r.to)).join(' · ')+(ready.length>5?' and more':'')+'. You hit the top of the rep range on every set. Expect fewer reps at the new weight — that’s normal.',ready.length===1?ready[0].id:null);
@@ -901,7 +902,7 @@ function vSettings(){
  <div class="card"><label class="row"><input type="checkbox" data-act="tog" data-v="game" ${S.settings.game===true?'checked':''} style="width:22px;height:22px"> <span class="sp"><b>🎮 Try Game Mode</b><div class="xs mut">Optional: levels, XP, a stats radar, weekly quests and badges, all worked out from your own logs. Off by default.</div></span></label>${S.settings.game===true?'<button class="btn-s" data-act="nav" data-v="game" style="margin-top:8px">Open Game Mode</button>':''}</div>
  <div class="card"><h3>Backup</h3><div class="xs mut">Data lives only on this phone. Export now and then.</div><div class="row wrap" style="margin-top:8px"><button data-act="export">Export JSON</button><button data-act="copyExport">Copy JSON</button><button data-act="import">Import JSON</button></div><input type="file" id="importFile" accept="application/json,.json" style="display:none"></div>
  <div class="card"><h3>How recommendations work</h3><div class="sm mut">Double progression: stay at a weight until every set hits the top of the rep range, then go up one machine step. Miss the bottom of the range two sessions in a row and it deloads ~10%. Recovery bars estimate each muscle's fatigue from sets done in the last 2–3 days; low-recovery muscles get fewer sets, and accessory exercises rotate each session. Prebuilt workouts (Plans tab) use the same progression — your weights follow each exercise wherever it shows up.</div><div class="sm mut" style="margin-top:6px"><b>Coach tips</b> are simple rules run on your own logs on this phone (stalls, missed reps, ready to go up, weekly sets per muscle, gaps, session length, bodyweight trend). No internet or AI service is used.</div></div>
- <button class="btn-big btn-d" data-act="reset">Reset this profile's data</button><button class="btn-big btn-d" data-act="delProf" style="margin-top:8px">Delete this profile</button><div class="xs mut" style="text-align:center;margin-top:10px">Lift Coach · works offline · v13</div>`;
+ <button class="btn-big btn-d" data-act="reset">Reset this profile's data</button><button class="btn-big btn-d" data-act="delProf" style="margin-top:8px">Delete this profile</button><div class="xs mut" style="text-align:center;margin-top:10px">Lift Coach · works offline · v15</div>`;
 }
 function settingsProfileCard(){const p=profById(PROF.last);if(!p)return '';return `<div class="card"><div class="row">${avatar(p,46)}<div class="sp"><b style="font-size:18px">${esc(p.name)}</b><div class="xs mut">Profile stored only on this phone${p.pin?' · PIN on':''}</div></div></div><div class="row wrap" style="margin-top:10px"><button class="btn-s" data-act="switchProf">⇄ Switch profile</button><button class="btn-s" data-act="redoSetup">↻ Redo setup</button><button class="btn-s" data-act="renameProf">Rename</button><button class="btn-s" data-act="pinProf">${p.pin?'Change / remove PIN':'Set PIN'}</button></div><div class="xs mut" style="margin-top:6px">Redo setup asks the questions again and rebuilds your plan. Workout history, PRs and bodyweight are kept.</div></div>`}
 /* ====================== PROFILES (local only) ====================== */
@@ -1091,6 +1092,9 @@ function atHome(){const l=locNow();return l==='home'||(l==='hybrid'&&!!S.atHome)
 function homeHave(){const h=S.settings.homeEq||{};return{db:!!h.db,kb:!!h.kb||!!(S.settings.athEq||{}).kb,bandAny:!!(h.bandLoop||h.bandHandle),bandLoop:!!h.bandLoop,pullup:!!h.pullup,bench:!!h.bench&&h.bench!=='none',benchAdj:h.bench==='adj',ball:!!h.ball,cable:!!h.cable,rope:!!(S.settings.athEq||{}).rope,ropes:!!(S.settings.athEq||{}).ropes,medball:!!(S.settings.athEq||{}).medball}}
 function homeOk(e){const r=e.req||HREQ[e.id]||(CABLE.has(e.id)?[['cable']]:null);if(!r)return false;const hv=homeHave();return r.some(alt=>alt.every(k=>hv[k]))}
 function RT(ex){return ex.track==='reps'||ex.track==='time'}
+// Deload floor: a set only counts as a miss when it is clearly under the bottom of the range.
+// Ranges starting at 10 or 12 (small/isolation moves) use 8, so e.g. 10 reps on a 12-15 move never lowers the weight.
+function missFloor(ex){if(ex.time)return ex.lo;return ex.lo>=10?Math.min(ex.lo,8):ex.lo}
 function loadTxt(ex,w){if(ex.band)return BAND[Math.max(1,Math.min(5,Math.round(w)||1))]+' band';if(ex.time&&!w)return 'hold';if(ex.bw&&!w)return 'bodyweight';return fmtW(w)+' '+unit()}
 function repsTxt(ex,lo,hi){return lo+'–'+hi+(ex.time?' s':'')}
 function capW(ex){if(!atHome())return 0;const h=S.settings.homeEq||{},r=ex.req||HREQ[ex.id]||[],c=[];if(ex.db&&h.db&&h.dbMax>0&&r.some(a=>a.includes('db')))c.push(+h.dbMax);if(h.kb&&h.kbMax>0&&r.some(a=>a.includes('kb')))c.push(+h.kbMax);return c.length?Math.max(...c):0}
