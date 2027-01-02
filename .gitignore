@@ -1,0 +1,5 @@
+ragtime/*.txt
+ragtime-g2/*.txt
+ragtime-g2/node_modules/
+ragtime-g2/dist/
+ragtime-g2/*.ehpk

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#07140c">
+  <title>Ragtime Lines</title>
+  <link rel="icon" href="./icon.png">
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: #07140c; color: #e8ffe8; font: 18px/1.4 system-ui, sans-serif; }
+    main { max-width: 520px; margin: 0 auto; padding: 16px 14px 40px; }
+    h1 { font-size: 28px; margin: 8px 0 4px; }
+    h2 { font-size: 20px; margin: 22px 0 8px; }
+    p, li { color: #cfe8d2; }
+    .card { background: #0e2416; border: 1px solid #1f4a2c; border-radius: 14px; padding: 12px; margin: 10px 0; }
+    label { display: block; margin: 10px 0 4px; font-weight: 700; }
+    input[type=text], input[type=password], textarea, select {
+      width: 100%; min-height: 48px; border-radius: 12px; border: 1px solid #2d6a3c;
+      background: #08180e; color: #e8ffe8; font: inherit; padding: 10px;
+    }
+    textarea { min-height: 120px; }
+    button, .filebtn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 100%; min-height: 52px; margin: 8px 0; border: 0; border-radius: 12px;
+      background: #3ddc6a; color: #04210c; font: 700 18px system-ui; cursor: pointer;
+    }
+    button.secondary { background: #163822; color: #e8ffe8; border: 1px solid #2d6a3c; }
+    .row { display: flex; gap: 8px; }
+    .row button { flex: 1; }
+    .muted { color: #9fbfa6; font-size: 15px; }
+    .ok { color: #7dff9a; }
+    .bad { color: #ffb4b4; }
+    .toggle { display: flex; align-items: center; gap: 10px; min-height: 48px; }
+    .toggle input { width: 22px; height: 22px; }
+    #status { min-height: 1.4em; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Ragtime Lines</h1>
+    <p class="muted">Load the script on this phone. The glasses show one cue at a time. Nothing is uploaded except the short recording sent to Groq to check a line.</p>
+    <p id="status" class="ok">Starting…</p>
+
+    <section class="card">
+      <h2>1. Load your script</h2>
+      <label class="filebtn">Choose .txt file<input id="file" type="file" accept=".txt,text/plain" hidden></label>
+      <label for="paste">Or paste the script</label>
+      <textarea id="paste" placeholder="Paste the cue-and-line text here"></textarea>
+      <button id="savePaste" class="secondary">Save pasted text</button>
+      <button id="practice" class="secondary">Load a short practice script</button>
+      <p id="scriptInfo" class="muted">No script loaded yet.</p>
+    </section>
+
+    <section class="card">
+      <h2>2. Groq key</h2>
+      <p class="muted">Used only on this phone to check spoken lines. It is not built into the app.</p>
+      <label for="groq">Groq API key</label>
+      <input id="groq" type="password" autocomplete="off" placeholder="Paste key once">
+      <button id="saveKey">Save key on this phone</button>
+    </section>
+
+    <section class="card">
+      <h2>3. Practice settings</h2>
+      <label for="scene">Scene</label>
+      <select id="scene"></select>
+      <label class="toggle"><input id="speakCue" type="checkbox" checked> Speak the cue on the phone or earbuds</label>
+      <label class="toggle"><input id="skipSung" type="checkbox"> Skip sung (all-caps) lines</label>
+      <label class="toggle"><input id="hideCue" type="checkbox"> Hide cue words on the glasses</label>
+      <label for="threshold">Match needed (percent of words)</label>
+      <input id="threshold" type="text" inputmode="numeric" value="85">
+      <button id="apply">Use these settings</button>
+      <button id="start" >Start on the glasses</button>
+    </section>
+
+    <section class="card">
+      <h2>If listening fails</h2>
+      <p class="muted">Type what you said, then score it against the current line.</p>
+      <input id="typed" type="text" placeholder="Type the line you said">
+      <button id="scoreTyped" class="secondary">Score typed line</button>
+    </section>
+
+    <section class="card">
+      <h2>Glasses controls</h2>
+      <ul>
+        <li>Press: next page, start listening, or next line</li>
+        <li>Swipe up: Line? First time shows a few words, second time shows the full line</li>
+        <li>Swipe down: retry this line</li>
+        <li>Long press: pause or options</li>
+        <li>Double press: back, or exit from the first screen</li>
+      </ul>
+      <p class="muted">The glasses have no speaker. Cue speech, if it works, comes from the phone or earbuds.</p>
+    </section>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "package_id": "com.thomasharris.ragtimelines",
+  "edition": "202601",
+  "name": "Ragtime Lines",
+  "version": "0.1.0",
+  "min_sdk_version": "0.0.16",
+  "entrypoint": "index.html",
+  "permissions": [
+    {
+      "name": "network",
+      "desc": "Sends a short recording of your spoken line to Groq Whisper so the glasses can check it.",
+      "whitelist": ["https://api.groq.com"]
+    },
+    {
+      "name": "g2-microphone",
+      "desc": "Listens through the glasses microphones while you say your line."
+    },
+    {
+      "name": "phone-microphone",
+      "desc": "Falls back to the phone microphone if the glasses microphones cannot start."
+    }
+  ],
+  "supported_languages": ["en"]
+}
